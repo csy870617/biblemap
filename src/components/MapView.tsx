@@ -21,6 +21,7 @@ interface Props {
   onSelectLoc: (id: string) => void
   onSelectTheme: (id: string) => void
   playPos: number | null
+  fitRequest: number // 값이 바뀔 때마다 표시 중인 테마 전체가 보이도록 지도를 다시 맞춤("전체 보기")
 }
 
 // 번호 마커(journey)
@@ -58,9 +59,9 @@ const movingIcon = L.divIcon({
   iconAnchor: [8, 8],
 })
 
-// 배경 지도의 바다 이름 표기 위에 우리가 직접 덮어 그리는 라벨.
-// MapTiler 배경 지도 자체의 라벨(예: "Sea of Japan")은 그대로 둔 채,
-// 그 위에 항상 우리 표기가 보이도록 별도 마커로 그립니다.
+// 배경 지도의 바다 이름 표기 위에 우리가 직접 덮어 그리는 라벨(안전망).
+// 평소에는 MapTilerLayer가 스타일 자체에서 "Sea of Japan"을 "East Sea"로 바꿔 그리므로 쓰이지 않고,
+// 스타일 변환에 실패해 배경 지도가 원래 표기로 그려질 때만 별도 마커로 덮어 표시합니다.
 const SEA_LABEL_OVERLAYS: { coord: LngLat; text: string }[] = [{ coord: [39.5, 132.5], text: 'East Sea' }]
 const SEA_LABEL_BASE_ZOOM = 5
 const SEA_LABEL_BASE_SIZE = 13
@@ -118,7 +119,8 @@ function MapController({
   activeId,
   selectedLocId,
   playPos,
-}: Pick<Props, 'themes' | 'activeId' | 'selectedLocId' | 'playPos'>) {
+  fitRequest,
+}: Pick<Props, 'themes' | 'activeId' | 'selectedLocId' | 'playPos' | 'fitRequest'>) {
   const map = useMap()
   const boundsKey = themes.map((t) => t.id).join(',')
   const active = themes.find((t) => t.id === activeId) ?? null
@@ -179,8 +181,10 @@ function MapController({
     }
   }, [map])
 
-  // 표시 테마 집합이 바뀌면 전체가 보이도록 맞춤
-  useEffect(() => {
+  // 표시 중인 테마 전체가 보이도록 지도를 맞춤.
+  // keepUserZoom: 테마를 고를 때는 사용자가 맞춰둔 축척을 존중하고, "전체 보기"를 직접 누른 경우에는
+  // 무시하고 전체가 보이는 축척으로 되돌립니다.
+  const fitToThemes = (keepUserZoom: boolean) => {
     if (themes.length === 0) return
     const pts = themes.flatMap((t) => t.locations.map((l) => l.coord))
     if (pts.length === 0) return // 위치가 없는 테마만 표시된 경우 fitBounds가 예외를 던지므로 방어
@@ -191,14 +195,25 @@ function MapController({
     const span = Math.max(bounds.getNorth() - bounds.getSouth(), bounds.getEast() - bounds.getWest())
     suppressUserZoomRef.current = true
     if (span < 0.6) {
-      const targetZoom = userZoomedRef.current ? map.getZoom() : 13
+      const targetZoom = keepUserZoom && userZoomedRef.current ? map.getZoom() : 13
       map.flyTo(bounds.getCenter(), targetZoom, { duration: 0.8 })
     } else {
       map.fitBounds(bounds, { padding: [60, 60], maxZoom: 8 })
     }
     releaseSuppressionAfterMove()
+  }
+
+  // 표시 테마 집합이 바뀌면 전체가 보이도록 맞춤
+  useEffect(() => {
+    fitToThemes(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundsKey, map])
+
+  // "전체 보기" 버튼: 지점을 골라 확대했거나 재생으로 이동한 뒤에도 전체 경로가 다시 보이도록 맞춤
+  useEffect(() => {
+    if (fitRequest > 0) fitToThemes(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitRequest])
 
   // 지점 선택 시 이동
   useEffect(() => {
@@ -376,10 +391,13 @@ function MapStyleSwitcher({
 }
 
 export default function MapView(props: Props) {
-  const { themes, activeId, onSelectLoc, onSelectTheme, playPos, selectedLocId } = props
+  const { themes, activeId, onSelectLoc, onSelectTheme, playPos, selectedLocId, fitRequest } = props
   const active = themes.find((t) => t.id === activeId) ?? null
   const [styleKind, setStyleKind] = useState<MapStyleKind>('map')
   const [lang, setLang] = useState<MapLang>('ko')
+  // 배경 지도가 지명 표기를 직접 바꾼 스타일(East Sea 표기 포함)로 그려지고 있는지.
+  // 그렇지 않은 경우(키 없음·스타일 변환 실패)에만 East Sea 덮어쓰기 라벨을 사용합니다.
+  const [labelsLocalized, setLabelsLocalized] = useState(false)
 
   return (
     <div className="map-wrap">
@@ -388,7 +406,12 @@ export default function MapView(props: Props) {
 
         {hasMapTiler ? (
           <Suspense fallback={<div className="map-loading"><div className="box">지도를 불러오는 중…</div></div>}>
-            <MapTilerLayer apiKey={MAPTILER_KEY!} style={STYLE_ID[styleKind]} lang={lang} />
+            <MapTilerLayer
+              apiKey={MAPTILER_KEY!}
+              style={STYLE_ID[styleKind]}
+              lang={lang}
+              onLocalizedChange={setLabelsLocalized}
+            />
           </Suspense>
         ) : (
           // 안전망: 키가 설정되지 않은 개발 환경에서 지도가 완전히 빈 화면이 되지 않도록 함
@@ -398,7 +421,7 @@ export default function MapView(props: Props) {
           />
         )}
 
-        <SeaLabelOverlays lang={lang} />
+        {!labelsLocalized && <SeaLabelOverlays lang={lang} />}
 
         {themes.map((theme) => (
           <ThemeLayer
@@ -411,7 +434,13 @@ export default function MapView(props: Props) {
           />
         ))}
 
-        <MapController themes={themes} activeId={activeId} selectedLocId={selectedLocId} playPos={playPos} />
+        <MapController
+          themes={themes}
+          activeId={activeId}
+          selectedLocId={selectedLocId}
+          playPos={playPos}
+          fitRequest={fitRequest}
+        />
       </MapContainer>
 
       <MapStyleSwitcher styleKind={styleKind} lang={lang} onStyleChange={setStyleKind} onLangChange={setLang} />

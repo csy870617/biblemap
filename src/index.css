@@ -622,6 +622,9 @@ button {
 /* ---------- Region label markers ---------- */
 .region-label {
   display: flex;
+  /* 마커 아이콘 상자(10px) 폭을 따라가면 배경 상자가 글자보다 작아져 글자가 밖으로 삐져나오므로
+     배지 폭을 글자 길이에 맞춤 */
+  width: max-content;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
