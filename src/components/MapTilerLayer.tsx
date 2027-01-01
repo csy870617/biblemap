@@ -35,19 +35,22 @@ const LOCAL_IS_LATIN = ['all', ['>=', LOCAL_NAME, 'A'], ['<', LOCAL_NAME, 'ɐ']]
 // 한글 음절(가~힣)로 시작하는 현지어 표기(국내 지명은 name 자체가 한글이고 name:ko가 없는 경우가 많음)
 const LOCAL_IS_HANGUL = ['all', ['>=', LOCAL_NAME, '가'], ['<', LOCAL_NAME, '힤']]
 
+// 영어 표기. 배경 지도의 "Sea of Japan"은 "East Sea"로 바꿔 표시합니다(한글 표기는 원래 "동해").
+const EN_NAME = ['match', ['get', 'name:en'], 'Sea of Japan', 'East Sea', ['to-string', ['get', 'name:en']]]
+
 // 언어별 라벨 식. 앞에서부터 처음 있는 표기를 쓰고, 한글/영어 표기가 없으면 라벨을 비웁니다.
 const LABEL_EXPR: Record<MapLang, unknown[]> = {
   ko: [
     'case',
     ['has', 'name:ko'], ['to-string', ['get', 'name:ko']],
     LOCAL_IS_HANGUL, LOCAL_NAME,
-    ['has', 'name:en'], ['to-string', ['get', 'name:en']],
+    ['has', 'name:en'], EN_NAME,
     LOCAL_IS_LATIN, LOCAL_NAME,
     '',
   ],
   en: [
     'case',
-    ['has', 'name:en'], ['to-string', ['get', 'name:en']],
+    ['has', 'name:en'], EN_NAME,
     LOCAL_IS_LATIN, LOCAL_NAME,
     LOCAL_IS_HANGUL, LOCAL_NAME,
     '',
@@ -151,12 +154,18 @@ interface Props {
   apiKey: string
   style: string
   lang: MapLang
+  onLocalizedChange?: (localized: boolean) => void // 지명 표기를 바꾼 스타일로 그리는 중인지 알림
 }
 
 type Resolved = { kind: 'localized'; spec: StyleSpecification } | { kind: 'fallback' }
 
-export default function MapTilerLayer({ apiKey, style, lang }: Props) {
+export default function MapTilerLayer({ apiKey, style, lang, onLocalizedChange }: Props) {
   const [resolved, setResolved] = useState<Resolved | null>(null)
+
+  const localized = resolved?.kind === 'localized'
+  useEffect(() => {
+    onLocalizedChange?.(localized)
+  }, [localized, onLocalizedChange])
 
   useEffect(() => {
     let cancelled = false
