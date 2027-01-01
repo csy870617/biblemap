@@ -15,6 +15,9 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false) // 모바일 사이드바 드로어
   const [sidebarView, setSidebarView] = useState<'list' | 'detail'>('list') // 목록/상세(재생) 화면 전환
   const [fitRequest, setFitRequest] = useState(0) // "전체 보기"를 누를 때마다 증가 → 지도가 표시 중인 테마 전체로 다시 맞춰짐
+  // 이미 선택된 테마·지점을 다시 눌러도(값이 그대로여도) 지도가 그 위치로 돌아오도록, 선택할 때마다 증가
+  const [themeRequest, setThemeRequest] = useState(0)
+  const [locRequest, setLocRequest] = useState(0)
   const rafRef = useRef<number | null>(null)
   const lastTsRef = useRef<number>(0)
   const endTimeoutRef = useRef<number | null>(null)
@@ -36,6 +39,7 @@ export default function App() {
   const openTheme = (id: string) => {
     stopPlay()
     setSelectedIds([id])
+    setThemeRequest((n) => n + 1)
     setActiveId(id)
     setSelectedLocId(null)
     setSidebarView('detail')
@@ -48,6 +52,7 @@ export default function App() {
   const selectKeyPlace = (id: string) => {
     stopPlay()
     setSelectedIds([id])
+    setThemeRequest((n) => n + 1)
     setActiveId(id)
     setSelectedLocId(null)
     setMenuOpen(false) // 모바일: 선택하면 지도가 바로 보이도록 드로어를 닫음
@@ -76,6 +81,7 @@ export default function App() {
     (id: string) => {
       stopPlay()
       setSelectedLocId(id)
+      setLocRequest((n) => n + 1)
     },
     [stopPlay],
   )
@@ -185,6 +191,8 @@ export default function App() {
           onSelectTheme={activateTheme}
           playPos={playPos}
           fitRequest={fitRequest}
+          themeRequest={themeRequest}
+          locRequest={locRequest}
         />
         <Timeline activeId={activeId} selectedIds={selectedIds} onSelect={openTheme} />
       </div>

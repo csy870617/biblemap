@@ -22,6 +22,8 @@ interface Props {
   onSelectTheme: (id: string) => void
   playPos: number | null
   fitRequest: number // 값이 바뀔 때마다 표시 중인 테마 전체가 보이도록 지도를 다시 맞춤("전체 보기")
+  themeRequest: number // 테마를 고를 때마다 증가(같은 테마를 다시 골라도 그 위치로 이동)
+  locRequest: number // 지점을 고를 때마다 증가(같은 지점을 다시 골라도 그 위치로 이동)
 }
 
 // 번호 마커(journey)
@@ -120,7 +122,9 @@ function MapController({
   selectedLocId,
   playPos,
   fitRequest,
-}: Pick<Props, 'themes' | 'activeId' | 'selectedLocId' | 'playPos' | 'fitRequest'>) {
+  themeRequest,
+  locRequest,
+}: Pick<Props, 'themes' | 'activeId' | 'selectedLocId' | 'playPos' | 'fitRequest' | 'themeRequest' | 'locRequest'>) {
   const map = useMap()
   const boundsKey = themes.map((t) => t.id).join(',')
   const active = themes.find((t) => t.id === activeId) ?? null
@@ -203,11 +207,11 @@ function MapController({
     releaseSuppressionAfterMove()
   }
 
-  // 표시 테마 집합이 바뀌면 전체가 보이도록 맞춤
+  // 표시 테마 집합이 바뀌거나 테마를 다시 고르면 전체가 보이도록 맞춤
   useEffect(() => {
     fitToThemes(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundsKey, map])
+  }, [boundsKey, themeRequest, map])
 
   // "전체 보기" 버튼: 지점을 골라 확대했거나 재생으로 이동한 뒤에도 전체 경로가 다시 보이도록 맞춤
   useEffect(() => {
@@ -225,7 +229,7 @@ function MapController({
     map.flyTo(loc.coord, Math.max(map.getZoom(), 7), { duration: 0.8 })
     releaseSuppressionAfterMove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLocId, active, map])
+  }, [selectedLocId, locRequest, active, map])
 
   // 재생 카메라 추적
   // playPos 는 매 프레임(rAF)마다 갱신되므로, 여기서 또 애니메이션을 걸면
@@ -391,7 +395,7 @@ function MapStyleSwitcher({
 }
 
 export default function MapView(props: Props) {
-  const { themes, activeId, onSelectLoc, onSelectTheme, playPos, selectedLocId, fitRequest } = props
+  const { themes, activeId, onSelectLoc, onSelectTheme, playPos, selectedLocId, fitRequest, themeRequest, locRequest } = props
   const active = themes.find((t) => t.id === activeId) ?? null
   const [styleKind, setStyleKind] = useState<MapStyleKind>('map')
   const [lang, setLang] = useState<MapLang>('ko')
@@ -440,6 +444,8 @@ export default function MapView(props: Props) {
           selectedLocId={selectedLocId}
           playPos={playPos}
           fitRequest={fitRequest}
+          themeRequest={themeRequest}
+          locRequest={locRequest}
         />
       </MapContainer>
 
